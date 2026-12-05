@@ -118,7 +118,7 @@ Everything arrives as aggregates (cells of 11 or more), validated and never repa
 | Feed | Path |
 |---|---|
 | Actuals from a customer | CSV in the console (a blank template per forecast: `GET /api/eval/forecasts/{id}/actuals-template`), `POST /api/eval/actuals`, MCP `submit_actuals` |
-| Actuals from a partner | today: a partner user invited to the organization posts batches in the console or through MCP `submit_actuals` (signed in as themselves), with `source_type: partner`; example batch in `inputs/actuals-examples/partner_actuals_example.csv`. Machine-to-machine keys for the REST API are designed in [partner-api-keys.md](partner-api-keys.md) and need a security review before they are built |
+| Actuals from a partner | today: a partner user invited to the organization posts batches in the console or through MCP `submit_actuals` (signed in as themselves), with `source_type: partner`; example batch in `inputs/actuals-examples/partner_actuals_example.csv`; or, machine to machine, with a partner REST key that reaches only `/api/partner/v1` ([partner-api-keys.md](partner-api-keys.md)) |
 | A signed contract's terms | `POST /api/term-sets` with the term set as YAML (vendor_guarantee, ma_pct_premium or ACCESS families); stored in the organization's database, never over a repository set, re-uploads need a higher version; `DELETE /api/term-sets/{id}` removes one |
 | Public CMS results | the reference loaders and the refresh workflow (MSSP ACO results yearly, Stars yearly) |
 

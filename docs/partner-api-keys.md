@@ -1,6 +1,8 @@
-# Partner REST keys: design for review
+# Partner REST keys
 
-Status: design only. Nothing here is built. It needs a security review before any code is written.
+Status: built (Dec 2026), after the security review below. Code: `vantage_services/partner_keys.py`,
+the `/api/partner/v1` routes and the admin routes in `vantage_api/app.py`, the Partner keys dialog
+in the console, and `vantage org partner-key`.
 
 ## Why
 
@@ -19,14 +21,16 @@ already uses as a deal's counterparty). It carries scopes, and the first build h
 
 | Scope | Allows | Route |
 |---|---|---|
-| `actuals:write` | Post a batch of aggregate actuals. `source_type` is forced to `partner` and `source_name` to the key's partner label | `POST /api/eval/actuals` |
-| `actuals:read` | Read the validation report of a batch this key posted | `GET /api/eval/actuals/{batch_id}` (new) |
-| `metrics:read` | Read the metric dictionary and the subjects whose counterparty is this partner | `GET /api/eval/metrics`, `GET /api/eval/subjects?mine=1` (new filter) |
-| `template:read` | Download the blank actuals template for those subjects | `GET /api/eval/forecasts/{id}/actuals-template` |
+| `actuals:write` | Post a batch of aggregate actuals. `source_type` is forced to `partner` and `source_name` to the key's partner label | `POST /api/partner/v1/actuals` |
+| `actuals:read` | Read the validation report of a batch this key posted | `GET /api/partner/v1/actuals/{batch_id}` |
+| `metrics:read` | Read the metric dictionary and the subjects whose counterparty is this partner, with their forecast ids | `GET /api/partner/v1/metrics`, `GET /api/partner/v1/subjects` |
+| `template:read` | Download the blank actuals template for one of those forecasts | `GET /api/partner/v1/forecasts/{id}/actuals-template` |
 
 A key never reaches runs, forecasts, odds, attribution, datasets, uploads, settings, the
-console or `/mcp`. A batch that names a subject whose counterparty is not the key's partner
-is rejected whole, with its report and no values (the intake rule: reject, never repair).
+console or `/mcp`: the `/api/partner/v1` routes are the only ones that read a key, and every
+other route still needs a signed-in session. A batch that names a subject whose counterparty is
+not the key's partner is refused whole (422, nothing stored), and a batch can supersede only a
+batch the same key posted.
 
 ## The key
 
@@ -45,7 +49,7 @@ is rejected whole, with its report and no values (the intake rule: reject, never
 |---|---|---|
 | `settings.partner_key` | the organization's own | key_id, partner label, scopes, HMAC, last4, created_by, created_at, expires_at, revoked_at, last_used_at, optional allowed IP ranges |
 | `settings.partner_key_audit` | the organization's own | one row per use: key_id, route, batch_id, HTTP status, client IP, time |
-| `tenancy.partner_key_index` | shared | key_id to organization slug only, so a request can be routed; no secret, no partner label |
+| `tenant.partner_key_index` | shared | key_id to organization slug only, so a request can be routed; no secret, no partner label |
 
 The organization's keys and audit sit with its own data, as the bring-your-own Claude keys do,
 and `org export` does not copy them.
@@ -68,9 +72,10 @@ partner system ──Bearer vpk_…──▶ AuthMiddleware
                        batch + validation report  ──▶ audit row
 ```
 
-The key branch runs before the WorkOS session check and only for the allowlisted routes. A
-request with both a session cookie and a key is refused. A new role, `partner`, has only the
-key's scopes; no existing permission grants it anything.
+The middleware lets `/api/partner/` through without a session and with no organization set;
+the route itself checks the key and then sets the key's organization, with the role `partner`,
+which no existing permission grants anything. A request with both a session cookie and a key is
+refused (400). Every failure of the key check returns the same 401.
 
 ## Limits
 
@@ -97,18 +102,32 @@ console shows each key's partner, scopes, last use and expiry, and the audit tra
 | Brute force | 256-bit secrets, a failed-check limit per IP, keys not guessable from the organization |
 | Replay of a captured request | TLS only; an idempotency key makes a repeated post harmless |
 
-## Questions for the security review
+## Security review (Dec 2026)
 
-1. HMAC under a key derived from `VANTAGE_SECRET_KEY`, or a separate pepper with its own rotation?
-2. Should pilot weights proposals exclude partner-sourced batches unless the customer confirms them?
-3. Do IP ranges start optional or required?
-4. Is 90 days the right default expiry for a monthly feed?
-5. Does the audit table need a retention limit?
+| Question | Decision |
+|---|---|
+| HMAC key | A key of its own, HMAC-derived from `VANTAGE_SECRET_KEY` with a fixed label, so partner-key hashes and the encrypted Claude keys never share key material. Rotating `VANTAGE_SECRET_KEY` invalidates every partner key (they must be re-issued) |
+| Partner batches in pilot weights | Counted (Mark's decision); each deal in a weights proposal lists where its outcomes came from (customer, partner, synthetic), and the actuary signs off with that in view |
+| IP ranges | Optional per key |
+| Default expiry | 90 days, 365 at most; rotation keeps the old key for up to 14 days |
+| Audit retention | 400 days, trimmed on each use |
 
-## Build outline, after the review
+Also checked: secrets are 256-bit and compared in constant time; an unknown key id costs the same
+HMAC as a known one; failed checks are limited per client IP; a key never appears in logs, API
+responses (after creation) or `org export`; aggregate-only intake rules apply unchanged.
 
-1. Tables, key creation and verification, with tests for format, HMAC, expiry and revoke.
-2. Middleware branch and the `partner` role, with tests that every other route refuses a key.
-3. Counterparty check on intake, rate and size limits, idempotency.
-4. Console Settings page and CLI.
-5. Docs for partners: the request, a sample batch, the validation report.
+Per-process limits: the rate windows live in each server process, so with several replicas the
+effective limit is the per-process limit times the replica count.
+
+## Using a key
+
+```bash
+curl -X POST https://app.vantage-intelligence.ai/api/partner/v1/actuals \
+  -H "Authorization: Bearer vpk_..." -H "Idempotency-Key: 2027-01" \
+  -H "Content-Type: application/json" \
+  -d '{"rows": [{"subject_id": "...", "metric_key": "enrollment_rate", "period_start": "2027-01-01",
+                 "period_end": "2027-01-31", "value": 0.31, "n_units": 600}]}'
+```
+
+The response is the batch id and its validation report. `GET /api/partner/v1/subjects` lists the
+deals the key reports on; the template route gives a blank CSV with the right columns.
