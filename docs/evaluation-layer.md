@@ -91,6 +91,45 @@ moves the odds of the clinical guarantee too. When too few draws carry the weigh
 engine re-runs with the observed funnel held, and says so. A guarantee whose whole period
 is reported and mature is settled.
 
+## Landing odds without guarantees
+
+A subject with no vendor guarantees is judged on one outcome, with the same reweighting:
+
+| Subject | Outcome | Tracked on |
+|---|---|---|
+| Group contract (percent of premium) | ends the year in surplus (group settlement at or above zero) | quarterly cost trend, then the settlement |
+| ACCESS participant | clears the outcome attainment threshold (50% in the current CMS terms) | year-to-date attainment |
+
+ACCESS program ROI runs store draw-level attainment, payments and margin, so they freeze
+like any other run. A complete, mature actual settles the outcome.
+
+## A vendor's book
+
+Each subject can name its counterparty (a generic label for the vendor or client). The
+watchlist then reads a vendor's deals across clients together: fee at risk, expected
+refund, deals off track and the weakest odds.
+
+## Data integration
+
+Everything arrives as aggregates (cells of 11 or more), validated and never repaired.
+
+| Feed | Path |
+|---|---|
+| Actuals from a customer | CSV in the console (a blank template per forecast: `GET /api/eval/forecasts/{id}/actuals-template`), `POST /api/eval/actuals`, MCP `submit_actuals` |
+| Actuals from a partner | today: a partner user invited to the organization posts batches in the console or through MCP `submit_actuals` (signed in as themselves), with `source_type: partner`; example batch in `inputs/actuals-examples/partner_actuals_example.csv`. Machine-to-machine keys for the REST API are planned and need a security review first |
+| A signed contract's terms | `POST /api/term-sets` with the term set as YAML (vendor_guarantee, ma_pct_premium or ACCESS families); stored in the organization's database, never over a repository set, re-uploads need a higher version; `DELETE /api/term-sets/{id}` removes one |
+| Public CMS results | the reference loaders and the refresh workflow (MSSP ACO results yearly, Stars yearly) |
+
+A partner integration, step by step:
+
+1. The organization's admin invites a partner user to the organization (member role).
+2. The partner maps its reports to metric keys (`GET /api/eval/metrics`) and the
+   organization's subject ids, and checks one batch with a dry run of the CSV in the
+   console.
+3. Each month the partner posts one batch; the response is its validation report. A
+   rejected batch keeps its report and no values; nothing is repaired.
+4. A corrected batch names the one it supersedes; history is kept (`received_at`).
+
 ## Variance attribution
 
 The gap between actual and forecast median is split over five driver groups (volume and
@@ -124,6 +163,6 @@ ACO freeze), and the run's spec records it, so a replay reproduces it.
 |---|---|
 | CLI | `freeze`, `forecasts`, `actuals --csv`, `track`, `scorecard`, `aco-loop`, `odds`, `explain`, `recalibrate` |
 | REST | `/api/eval/...`: metrics, subjects, forecasts (freeze, get, replay, track, odds, explain), actuals, scorecard, recalibrations (sign-off needs the settings permission) |
-| MCP | `freeze_forecast`, `list_forecasts`, `submit_actuals`, `track_forecast`, `forecast_scorecard`, `guarantee_odds`, `explain_variance`, `list_recalibrations` |
+| MCP | `freeze_forecast` (programs, forward settlement, ACO and ACCESS program ROI runs), `list_forecasts`, `submit_actuals`, `track_forecast`, `forecast_scorecard`, `guarantee_odds`, `explain_variance`, `list_recalibrations` |
 
 Tables live in the `evaluation` schema, one per organization database.
