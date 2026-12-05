@@ -101,11 +101,22 @@ Claude Code: `claude mcp add vantage -- uv --directory /path/to/vantage run vant
 | `multi_contract_pnl` | every MA percent-of-premium contract and ACO agreement a provider group holds, settled on the same draws: combined range, offsets, drivers by contract (no `portfolio_id`: the catalog) | yes |
 | `aco_backtest` | ACO mode: the savings-rate forecast scored against published MSSP results by year (latest run, or rerun) | yes, on rerun |
 | `list_weights_releases` | calibration: weights releases (literature prior, calibrated), parameters moved by evidence, default, held-out back-test | no |
+| `list_program_cards` | Programs pack catalog: program cards, guarantee metrics, vendor_guarantee term sets | no |
+| `program_pack` | Programs pack: each program card's NPV for buyer and vendor through the engagement funnel and visit mix, bundled with overlap, with guarantee odds under a vendor_guarantee term set | yes |
+| `freeze_forecast` | Evaluation Layer: freeze a run as the forecast of record for a subject (before the period starts) | yes |
+| `list_forecasts` | Evaluation Layer: forecasts of record, with status (`limit`, `total_count`) | no |
+| `submit_actuals` | Evaluation Layer: aggregate actuals, validated (rejected, never repaired) | yes |
+| `track_forecast` | Evaluation Layer: one forecast against its actuals (PIT, band, error vs naive baselines) | no |
+| `forecast_scorecard` | Evaluation Layer: scorecard by scope (public ACO record, dataset, program, family, subject) | no |
+| `guarantee_odds` | Evaluation Layer: P(meet) and expected shortfall per guarantee, at signing and given year-to-date actuals | yes |
+| `explain_variance` | Evaluation Layer: forecast-vs-actual gap split by driver group (exact Shapley), with evidence labels | yes |
+| `list_recalibrations` | Evaluation Layer: variance-inflation and isotonic proposals with held-out back-tests and status; sign-off is not available over MCP | no |
 | `list_runs`, `get_run`, `compare_runs` | stored runs and provenance | no |
 
-The run tools (`stars_forecast`, `stars_value`, `scenario_studio`, `program_roi`, `forward_adjudication`) take
+The run tools (`stars_forecast`, `stars_value`, `scenario_studio`, `program_roi`, `forward_adjudication`, `program_pack`) take
 `weights_version`: `calibrated`, `prior` (literature prior), `empirical` (raw history, the engine before
 calibration) or a `wr-` release id. Left out, the default release applies; `get_run` shows `weights_label`.
+`stars_forecast` also takes `recalibration_id`, an approved Stars recalibration from `list_recalibrations`.
 
 `net_risk_position`, `bid_benchmark`, `bid_assumption_pack`, `stars_value`, `scenario_studio`, `program_roi` and
 `forward_adjudication` also take `reform_policy_set_id`, a hypothetical reform overlay such as `hr9544_reform`
