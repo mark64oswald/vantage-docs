@@ -39,6 +39,7 @@ forecast must be frozen before Jan 1 of its year (`vantage aco-loop --freeze 202
                                        │
                                        ▼
                         recalibration proposal ──▶ actuary sign-off ──▶ applied to new forecasts
+                        pilot weights release  ──▶ actuary sign-off ──▶ used by new runs
 ```
 
 | Phase | What | Gate |
@@ -47,6 +48,7 @@ forecast must be frozen before Jan 1 of its year (`vantage aco-loop --freeze 202
 | 1 | Actuals intake, scorer, scorecard, public ACO loop | **G1**: beats both naive baselines on error and the base rate on Brier |
 | 2 | Guarantee odds, variance attribution | **G2**: components plus residual equal the gap exactly |
 | 3 | Recalibration: variance inflation + isotonic map, held-out check, sign-off | reviewer is not the proposer; only approved proposals apply |
+| 4 | Pilot evidence into a weights release: effect sizes learned from finished deals, capped per deal | reviewer is not the proposer; a pending or rejected release cannot be pinned, made the default or used |
 
 ## Forecasts of record
 
@@ -116,7 +118,7 @@ Everything arrives as aggregates (cells of 11 or more), validated and never repa
 | Feed | Path |
 |---|---|
 | Actuals from a customer | CSV in the console (a blank template per forecast: `GET /api/eval/forecasts/{id}/actuals-template`), `POST /api/eval/actuals`, MCP `submit_actuals` |
-| Actuals from a partner | today: a partner user invited to the organization posts batches in the console or through MCP `submit_actuals` (signed in as themselves), with `source_type: partner`; example batch in `inputs/actuals-examples/partner_actuals_example.csv`. Machine-to-machine keys for the REST API are planned and need a security review first |
+| Actuals from a partner | today: a partner user invited to the organization posts batches in the console or through MCP `submit_actuals` (signed in as themselves), with `source_type: partner`; example batch in `inputs/actuals-examples/partner_actuals_example.csv`. Machine-to-machine keys for the REST API are designed in [partner-api-keys.md](partner-api-keys.md) and need a security review before they are built |
 | A signed contract's terms | `POST /api/term-sets` with the term set as YAML (vendor_guarantee, ma_pct_premium or ACCESS families); stored in the organization's database, never over a repository set, re-uploads need a higher version; `DELETE /api/term-sets/{id}` removes one |
 | Public CMS results | the reference loaders and the refresh workflow (MSSP ACO results yearly, Stars yearly) |
 
@@ -157,12 +159,41 @@ the admin-only REST endpoint). MCP can list proposals but cannot sign them. Only
 approved proposal can be applied (`recalibration_id` on a Stars forecast or a public
 ACO freeze), and the run's spec records it, so a replay reproduces it.
 
+## Pilot evidence into a weights release
+
+Variance attribution already estimates, for each finished deal, how large a program's effect
+really was: the effect-size scale that makes the replay (with the observed funnel, mix and
+policy) match the observed outcome. `vantage pilot-weights --propose` turns that into a
+candidate weights release:
+
+1. **Evidence.** Every programs forecast frozen before its period (pricing or signing; not
+   back-filled, not a mid-year reforecast, not superseded) with whole-period actuals. Dollar
+   outcomes under a 0.95 completion factor are left out. Observed effect = scale x the effect
+   the deal assumed.
+2. **Capped per deal.** A deal counts once per effect weight (its years averaged), and its
+   scale is clipped to [0, 3], so one large or odd deal cannot carry the update. A weight
+   needs evidence from 3 or more deals to move.
+3. **Bayesian update.** Each weight's Normal prior (the library's low/base/high, or the base
+   release's posterior) is updated with the deals' observed effects (conjugate Normal,
+   evidence weight capped at 95%). Other parameters carry over from the base release.
+4. **Leave-one-deal-out check.** Each deal is predicted from the prior and from the
+   posterior fitted without it; the proposal stores both errors.
+5. **Sign-off.** The release is recorded with a proposal that is `pending_signoff` until a
+   reviewer other than the proposer decides (`vantage pilot-weights --id wp-... --sign
+   approved [--make-default]`, or the admin-only REST endpoint). Until then it cannot be
+   pinned, made the default or picked up by `calibrated`. MCP lists proposals
+   (`list_weights_releases`) but cannot sign them.
+
+An approved release moves each updated effect's draws to the posterior mean and SD (the same
+seeded draws, shifted and rescaled), for runs that pin it or use it as the default. A forecast
+frozen earlier still replays exactly: the replay pins the weights its run used.
+
 ## Interfaces
 
 | Where | What |
 |---|---|
-| CLI | `freeze`, `forecasts`, `actuals --csv`, `track`, `scorecard`, `aco-loop`, `odds`, `explain`, `recalibrate` |
-| REST | `/api/eval/...`: metrics, subjects, forecasts (freeze, get, replay, track, odds, explain), actuals, scorecard, recalibrations (sign-off needs the settings permission) |
+| CLI | `freeze`, `forecasts`, `actuals --csv`, `track`, `scorecard`, `aco-loop`, `odds`, `explain`, `recalibrate`, `pilot-weights` |
+| REST | `/api/eval/...`: metrics, subjects, forecasts (freeze, get, replay, track, odds, explain), actuals, scorecard, recalibrations and weights-proposals (sign-off needs the settings permission) |
 | MCP | `freeze_forecast` (programs, forward settlement, ACO and ACCESS program ROI runs), `list_forecasts`, `submit_actuals`, `track_forecast`, `forecast_scorecard`, `guarantee_odds`, `explain_variance`, `list_recalibrations` |
 
 Tables live in the `evaluation` schema, one per organization database.
