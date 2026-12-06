@@ -194,6 +194,7 @@ frozen earlier still replays exactly: the replay pins the weights its run used.
 |---|---|
 | CLI | `freeze`, `forecasts`, `actuals --csv`, `track`, `scorecard`, `aco-loop`, `odds`, `explain`, `recalibrate`, `pilot-weights` |
 | REST | `/api/eval/...`: metrics, subjects, forecasts (freeze, get, replay, track, odds, explain), actuals, scorecard, recalibrations and weights-proposals (sign-off needs the settings permission) |
+| Partner REST | `/api/partner/v1`: actuals (post, get a batch), metrics, subjects, actuals template; scoped partner keys ([partner-api-keys.md](partner-api-keys.md)) |
 | MCP | `freeze_forecast` (programs, forward settlement, ACO and ACCESS program ROI runs), `list_forecasts`, `submit_actuals`, `track_forecast`, `forecast_scorecard`, `guarantee_odds`, `explain_variance`, `list_recalibrations` |
 
 Tables live in the `evaluation` schema, one per organization database.

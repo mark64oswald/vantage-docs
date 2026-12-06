@@ -1,7 +1,9 @@
 # Vantage Evaluate: value, integration and demo script
 
 A shareable brief for the Programs pack and the Evaluation Layer. It names no customer,
-vendor or partner. Technical detail: docs/evaluation-layer.md and docs/programs-pack.md.
+vendor or partner. Technical detail: [evaluation-layer.md](evaluation-layer.md) and [programs-pack.md](programs-pack.md).
+The whole product: [product-overview.md](product-overview.md), [features.md](features.md),
+[integration.md](integration.md) and [demo-script.md](demo-script.md).
 
 ## Why
 
@@ -37,7 +39,8 @@ person signs off.
   record includes the years where it does not.
 - Honesty is the feature: back-filled years are labeled and never count; bands that were
   too narrow or too wide get a recalibration proposal with its held-out result, signed off
-  by an actuary, not tuned quietly.
+  by an actuary, not tuned quietly. The same holds for new evidence from pilots and
+  partners: it proposes a weights release, and a person decides.
 - Aggregate only: no member data ever leaves the customer. Actuals are cells of 11 or more,
   and intake rejects anything that looks like an identifier.
 - Same engine everywhere: console, REST API, CLI and Claude through MCP all read the same
@@ -59,16 +62,21 @@ person signs off.
 
 - **Inputs**: an aggregate dataset (enrollment, risk and cost cells), contract terms as
   YAML, and actuals as aggregate rows (`subject_id, metric_key, period_start, period_end,
-  value, n_units`) by CSV upload, REST (`POST /api/eval/actuals`) or MCP (`submit_actuals`).
+  value, n_units`) by CSV upload, REST (`POST /api/eval/actuals`) or MCP (`submit_actuals`), or,
+  for a program vendor reporting on its own deals, machine to machine with a scoped partner
+  key on `/api/partner/v1` ([partner-api-keys.md](partner-api-keys.md)).
+- **Learning**: completed pilots and partner-posted results become evidence for a new
+  weights release (one observation per deal, each deal's source shown). It goes live only
+  after an actuary other than the proposer signs off.
 - **Outputs**: stored runs with full provenance, forecasts of record, scorecards, odds and
   attribution, all readable by REST, CLI and MCP; the deal page doubles as the brief.
 - **Deployment**: one container (console, API and MCP server), a DuckDB/MotherDuck database
   per organization, sign-in through the organization's identity provider.
 
-## Demo script (15 minutes)
+## Demo script (16 minutes)
 
 Setup: a local or staging environment seeded with `uv run python scripts/seed_eval_demo.py`
-(synthetic Harborview group, four vendor deals, the public MSSP back-test).
+(synthetic Harborview and Bayside data, five vendor deals, two completed pilots and a pending weights proposal, the public MSSP back-test).
 
 1. **The problem (1 min).** "You signed four vendor programs last year with performance
    guarantees. Which are on track, and when they miss, whose fault is it?"
@@ -88,7 +96,10 @@ Setup: a local or staging environment seeded with `uv run python scripts/seed_ev
    (observed engagement vs the assumption, and how that becomes evidence after sign-off).
 6. **The public record (2 min).** The MSSP row: every ACO, two years ahead, scored by year
    against two baselines, plus the recalibration proposal and its held-out result.
-7. **Ask Claude (1 min).** "Which of our vendor deals is least likely to meet its
+7. **What we learn (1 min).** Calibration: the pending weights proposal from two
+   completed hypertension pilots, each deal's source shown, waiting for an actuary's
+   sign-off. Earlier forecasts still replay on the weights they used.
+8. **Ask Claude (1 min).** "Which of our vendor deals is least likely to meet its
    guarantees, and why?" The answer comes from the same tools and numbers.
 
 Close: "Every number you saw was frozen first and can be checked by anyone with the run id."
