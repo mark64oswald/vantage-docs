@@ -49,26 +49,28 @@ same `dataset_id`. Check it with `uv run vantage datasets`.
 
 ## 3. Make it visible in the hosted Console and MCP
 
-The hosted Console and the hosted MCP server (both on Railway) read MotherDuck
-`md:vantage`. There are two ways to get a dataset there.
+The hosted service is multi-organization: each organization has its own database
+(`md:vantage_org_<slug>`), and public reference data, policy sets and public weights
+releases live once in the shared database (`md:vantage_shared`). A dataset is visible only
+inside the organization that loaded it.
 
-**Load straight into MotherDuck** (keeps every run already saved there). From a machine
-with `MOTHERDUCK_TOKEN` set:
+**Upload Data in the Console** (the normal path). Signed in to the organization, open
+Upload Data, drop the dataset folder's files, press **Check files** (the same checks as
+`--dry-run`), then **Load into my workspace**. The dataset is written to that
+organization's database and appears in its dataset picker and to its MCP calls.
 
-```bash
-VANTAGE_DB=md:vantage uv run vantage load-dataset path/to/my-dataset --dry-run
-VANTAGE_DB=md:vantage uv run vantage load-dataset path/to/my-dataset
-```
+**Copy a locally built database into an organization** (operators). Build or load into a
+local full database, then `uv run vantage org import <slug> --from <path>`. This
+**replaces the organization's data** (datasets, runs, outputs, calibration), so use it to
+set up a new or demo organization, not one that holds work. `vantage org --help` lists the
+other operations (create, link, export, delete, publish-shared).
 
-The dataset shows up in the Console's dataset picker on the next page load; no redeploy.
+**Shared reference data, policy sets and demo datasets checked into the repo** reach
+production through CI and the publish workflows, never by hand.
 
-**Republish the whole database** (for demo datasets checked into `inputs/datasets/`).
-Run the CI workflow by hand with `run_motherduck` ticked. It rebuilds the database from the
-repo, tests it against `md:vantage_ci`, then replaces `md:vantage`. This **drops runs and
-proposals saved on the hosted site**, so prefer the direct load for anything else.
-
-Never load customer data into `md:vantage` or any other service without a BAA in place; the
-current hosted stack is for synthetic and public data only.
+Never load customer data into any hosted database without the customer's data agreement in
+place, and never member-level data: the current hosted stack holds aggregate, synthetic and
+public data only.
 
 ## Schema changes
 
@@ -109,7 +111,7 @@ Each term carries a `basis` (`contract_text`, `market_practice`, `illustrative` 
 `assumption`) so a result shows where every number came from. A customer's real term sheet
 becomes a new file with `basis: contract_text`. `uv run vantage term-sets` lists what is
 loaded. The database build loads every file in `policy/contracts/`; `uv run vantage load-terms`
-(re)loads them into an existing database, such as `VANTAGE_DB=md:vantage` for the hosted site.
+(re)loads them into an existing database.
 
 Run a settlement from the CLI:
 
@@ -142,7 +144,7 @@ rebase_next: true            # the next agreement rebases the benchmark
 
 The database build loads every profile in `inputs/aco/` and the public results in
 `reference-data/vbc/mssp_aco_results.csv`. `uv run vantage load-aco` (re)loads both into an
-existing database, such as `VANTAGE_DB=md:vantage`; `--profiles DIR` reads another folder.
+existing database; `--profiles DIR` reads another folder.
 MSSP and LEAD term sets live with the others in `policy/contracts/` (`load-terms`).
 
 ```bash
@@ -203,7 +205,7 @@ demo can be repeated for each prospect.
   on it. Bayside and Harborview are never touched.
 - **CLI**: `uv run vantage sample list`, `uv run vantage sample import`,
   `uv run vantage sample remove` (default id `sample-kestrel-23k`; add
-  `VANTAGE_DB=md:vantage` to act on the hosted site).
+  a local database path).
 - **REST**: `GET /api/samples`, `POST /api/samples/{id}/import`, `DELETE /api/samples/{id}`.
 
 Only ids starting with `sample-` that exist under `inputs/samples/` can be imported or
